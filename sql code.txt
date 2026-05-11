@@ -1,0 +1,73 @@
+-- 1. Setup the Database
+CREATE DATABASE IF NOT EXISTS CyberSecurityRBAC;
+USE CyberSecurityRBAC;
+
+-- 2. Create Tables with proper Constraints
+CREATE TABLE IF NOT EXISTS Roles (
+    role_id INT PRIMARY KEY,
+    role_name VARCHAR(50) UNIQUE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Permissions (
+    perm_id INT PRIMARY KEY AUTO_INCREMENT,
+    permission_name VARCHAR(50) UNIQUE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS Users (
+    user_id INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role_id INT,
+    FOREIGN KEY (role_id) REFERENCES Roles(role_id)
+);
+
+CREATE TABLE IF NOT EXISTS Role_Permissions (
+    role_id INT,
+    perm_id INT,
+    PRIMARY KEY (role_id, perm_id),
+    FOREIGN KEY (role_id) REFERENCES Roles(role_id),
+    FOREIGN KEY (perm_id) REFERENCES Permissions(perm_id)
+);
+
+CREATE TABLE IF NOT EXISTS Audit_Log (
+    log_id INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(50),
+    action_performed VARCHAR(255),
+    action_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. Insert Essential Data (Using IGNORE to avoid duplicate errors)
+INSERT IGNORE INTO Roles (role_id, role_name) VALUES 
+(1, 'Admin'), 
+(2, 'Manager'), 
+(3, 'Employee');
+
+INSERT IGNORE INTO Permissions (permission_name) VALUES 
+('Read_Data'), 
+('Edit_Data'), 
+('Delete_Data');
+
+-- 4. LINK ROLES TO PERMISSIONS (Crucial for the Login to work)
+-- Admin (Role 1) gets all permissions (1, 2, 3)
+INSERT IGNORE INTO Role_Permissions (role_id, perm_id) VALUES (1, 1), (1, 2), (1, 3);
+-- Manager (Role 2) gets Read and Edit (1, 2)
+INSERT IGNORE INTO Role_Permissions (role_id, perm_id) VALUES (2, 1), (2, 2);
+-- Employee (Role 3) gets only Read (1)
+INSERT IGNORE INTO Role_Permissions (role_id, perm_id) VALUES (3, 1);
+
+-- 6. Re-create the Trigger (Drop first to avoid "Already Exists" error)
+DROP TRIGGER IF EXISTS after_user_signup;
+DELIMITER //
+CREATE TRIGGER after_user_signup
+AFTER INSERT ON Users
+FOR EACH ROW
+BEGIN
+    INSERT INTO Audit_Log (username, action_performed)
+    VALUES (NEW.username, 'New user account created');
+END; //
+DELIMITER ;
+
+-- Final verification check
+SELECT 'Database Setup Complete' AS Status;
+SELECT * FROM Roles;
+SELECT * FROM Role_Permissions;
